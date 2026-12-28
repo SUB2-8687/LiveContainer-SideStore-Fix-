@@ -14,7 +14,7 @@ and install it with iLoader or BariStore, or build it yourself as described belo
 ## What changes
 
 - **503:** the default device string is `<Mac OS X;...>` instead of `<macOS;...>`, which Apple refuses. Old saved overrides are corrected too.
-- **-29004:** a refused identity is replaced and sign-in tries again, up to 20 times on each of two servers. New identities are set up with a placeholder serial number, a method found by [Sidelight](https://github.com/second-light/sidelight).
+- **-29004:** a refused identity is replaced and sign-in tries again, up to 20 times on each of two servers. New identities are set up with a placeholder serial number.
 - **-20970:** password requests name the app they come from.
 - **Servers:** servers that are down or use Apple's Android library are skipped. The next one is tried by itself.
 - **On-Device Anisette:** sign-in uses servers first, and on-device once if they all fail. When a server works, the setting is turned off.
