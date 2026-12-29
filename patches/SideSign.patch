@@ -44,6 +44,81 @@ index 26c596a..bce4c42 100644
              }
          }
  
+diff --git a/Sources/Anisette/SavedIdentity.swift b/Sources/Anisette/SavedIdentity.swift
+new file mode 100644
+index 0000000..8d1f5c5
+--- /dev/null
++++ b/Sources/Anisette/SavedIdentity.swift
+@@ -0,0 +1,69 @@
++//
++//  SavedIdentity.swift
++//  SideSign
++//
++//  Refresh rules ported from BariStore (baristore/apple/anisette.py).
++//  Copyright (c) 2026 BariStore contributors, MIT License.
++//
++
++import Foundation
++
++/// No server gives headers for the identity the account is signed in with.
++public struct SavedIdentityError: LocalizedError, Sendable {
++    /// The server that made the identity.
++    public let server: URL
++    /// Whether any server answered. If so the connection works, and only a new sign-in helps.
++    public let needsSignIn: Bool
++
++    public var errorDescription: String? {
++        let host = server.host ?? server.absoluteString
++        if needsSignIn {
++            return "The anisette server you signed in with (\(host)) is not working, and no other server can stand in for it. Open SideStore and sign in to your Apple ID again to switch to a working server."
++        }
++        return "The anisette server (\(host)) did not answer. Check your internet connection and VPN, then try again."
++    }
++}
++
++public enum SavedIdentity {
++    /// Servers of another operator that refuse the identity before giving up.
++    static let refusalLimit = 5
++
++    /// Asks the server that made the identity, once more if it did not answer, then the others: some share its machine.
++    public static func fetch<Value: Sendable>(
++        home: URL,
++        others: [URL],
++        retryDelay: Duration = .seconds(1),
++        request: (URL) async throws -> Value
++    ) async throws -> (value: Value, server: URL) {
++        var seen: Set<URL> = [home]
++        let route = [home, home] + others.filter { seen.insert($0).inserted }
++        var homeAnswered = false
++        var answered = false
++        var refusals = 0
++
++        for (index, server) in route.enumerated() {
++            if index == 1 {
++                if homeAnswered { continue }
++                try await Task.sleep(for: retryDelay)
++            }
++            try Task.checkCancellation()
++            do {
++                return (try await request(server), server)
++            } catch {
++                try Task.checkCancellation()
++                debugLog("[SavedIdentity] \(server.absoluteString): \(error.localizedDescription)")
++                guard isAnswer(error) else { continue }
++                answered = true
++                if server == home { homeAnswered = true } else { refusals += 1 }
++                if refusals >= refusalLimit { break }
++            }
++        }
++        throw SavedIdentityError(server: home, needsSignIn: answered)
++    }
++
++    /// Whether the server itself said no, rather than being down or unreachable.
++    static func isAnswer(_ error: Error) -> Bool {
++        guard case AnisetteError.badServerResponse(let status, _) = error else { return false }
++        return !(500..<600).contains(status)
++    }
++}
 diff --git a/Sources/Anisette/SignInFailover.swift b/Sources/Anisette/SignInFailover.swift
 new file mode 100644
 index 0000000..3122b71
@@ -363,6 +438,93 @@ index 0b8e0f2..302fa27 100644
          guard !data.isEmpty else {
              debugLog("[SideSign] Auth endpoint returned 0 bytes (HTTP \(statusCode))")
              throw ServerError.badServerResponse(reason: "Auth endpoint returned empty response (0 bytes)", jsonPayload: "0 bytes")
+diff --git a/Tests/SideSignTests/SavedIdentityTests.swift b/Tests/SideSignTests/SavedIdentityTests.swift
+new file mode 100644
+index 0000000..0fc7d7e
+--- /dev/null
++++ b/Tests/SideSignTests/SavedIdentityTests.swift
+@@ -0,0 +1,81 @@
++import Foundation
++import Testing
++@testable import SideSign
++
++@Suite("Saved identity")
++struct SavedIdentityTests {
++    let home = URL(string: "https://home.example")!
++    let twin = URL(string: "https://twin.example")!
++    let v1 = URL(string: "https://v1.example")!
++
++    private let refused = AnisetteError.badServerResponse(statusCode: -1, payload: "-45061")
++    private let down = AnisetteError.badServerResponse(statusCode: 502, payload: "")
++    private let missing = AnisetteError.badServerResponse(statusCode: 404, payload: "")
++
++    private func run(_ others: [URL], answer: (URL, Int) -> Error?) async -> (asked: [URL], server: URL?, error: Error?) {
++        var asked: [URL] = []
++        do {
++            let result = try await SavedIdentity.fetch(home: home, others: others, retryDelay: .zero) { url -> Bool in
++                asked.append(url)
++                if let error = answer(url, asked.count) { throw error }
++                return true
++            }
++            return (asked, result.server, nil)
++        } catch {
++            return (asked, nil, error)
++        }
++    }
++
++    @Test func homeIsAskedFirstAndOnlyOnce() async {
++        let r = await run([twin, home]) { _, _ in nil }
++        #expect(r.asked == [home])
++        #expect(r.server == home)
++    }
++
++    @Test func homeGetsASecondChanceWhenItDoesNotAnswer() async {
++        let r = await run([twin]) { _, count in count == 1 ? self.down : nil }
++        #expect(r.asked == [home, home])
++        #expect(r.server == home)
++    }
++
++    @Test func anotherServerStandsIn() async {
++        let r = await run([v1, twin, home]) { url, _ in url == self.twin ? nil : (url == self.home ? self.down : self.missing) }
++        #expect(r.asked == [home, home, v1, twin])
++        #expect(r.server == twin)
++    }
++
++    @Test func lastServers404DoesNotHideThatHomeIsDown() async {
++        let r = await run([twin, v1]) { url, _ in url == self.home ? self.down : (url == self.v1 ? self.missing : self.refused) }
++        let error = r.error as? SavedIdentityError
++        #expect(error?.needsSignIn == true)
++        #expect(error?.server == home)
++        #expect(error?.localizedDescription.contains("home.example") == true)
++        #expect(error?.localizedDescription.contains("404") == false)
++    }
++
++    @Test func homeThatRefusesIsNotAskedTwice() async {
++        let r = await run([twin]) { _, _ in self.refused }
++        #expect(r.asked == [home, twin])
++        #expect((r.error as? SavedIdentityError)?.needsSignIn == true)
++    }
++
++    @Test func noConnectionNeverAsksForASignIn() async {
++        let r = await run([twin]) { _, _ in URLError(.notConnectedToInternet) }
++        #expect((r.error as? SavedIdentityError)?.needsSignIn == false)
++    }
++
++    @Test func refusalsAreLimited() async {
++        let many = (0..<20).map { URL(string: "https://s\($0).example")! }
++        let r = await run(many) { url, _ in url == self.home ? self.down : self.refused }
++        #expect(r.asked.count == 2 + SavedIdentity.refusalLimit)
++    }
++
++    @Test func cancelStops() async {
++        let r = await Task { () -> (asked: [URL], server: URL?, error: Error?) in
++            withUnsafeCurrentTask { $0?.cancel() }
++            return await self.run([twin]) { _, _ in self.down }
++        }.value
++        #expect(r.asked.isEmpty)
++        #expect(r.error is CancellationError)
++    }
++}
 diff --git a/Tests/SideSignTests/SideSignTests.swift b/Tests/SideSignTests/SideSignTests.swift
 index 81e54fe..969d109 100644
 --- a/Tests/SideSignTests/SideSignTests.swift
