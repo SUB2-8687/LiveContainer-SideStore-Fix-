@@ -19,6 +19,7 @@ and install it with iLoader or BariStore, or build it yourself as described belo
 - **Servers:** servers that are down or use Apple's Android library are skipped. The next one is tried by itself.
 - **On-Device Anisette:** sign-in uses servers first, and on-device once if they all fail. When a server works, the setting is turned off.
 - **Safety:** wrong password, rate limit and locked account stop at once. Cancel stops the retries.
+- **404 when refreshing:** the server you signed in with is asked first, then others that can use the same identity. If none can, the app asks you to sign in again.
 - **Refresh:** a working identity is kept until Apple accepts a new one, and is never swapped for a server's shared one.
 
 ## Build
