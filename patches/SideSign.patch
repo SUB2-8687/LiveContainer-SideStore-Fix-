@@ -46,7 +46,7 @@ index 26c596a..bce4c42 100644
  
 diff --git a/Sources/Anisette/SavedIdentity.swift b/Sources/Anisette/SavedIdentity.swift
 new file mode 100644
-index 0000000..8d1f5c5
+index 0000000..d3e1445
 --- /dev/null
 +++ b/Sources/Anisette/SavedIdentity.swift
 @@ -0,0 +1,69 @@
@@ -84,7 +84,7 @@ index 0000000..8d1f5c5
 +    public static func fetch<Value: Sendable>(
 +        home: URL,
 +        others: [URL],
-+        retryDelay: Duration = .seconds(1),
++        retryDelay: TimeInterval = 1,
 +        request: (URL) async throws -> Value
 +    ) async throws -> (value: Value, server: URL) {
 +        var seen: Set<URL> = [home]
@@ -96,7 +96,7 @@ index 0000000..8d1f5c5
 +        for (index, server) in route.enumerated() {
 +            if index == 1 {
 +                if homeAnswered { continue }
-+                try await Task.sleep(for: retryDelay)
++                try await Task.sleep(nanoseconds: UInt64(retryDelay * 1_000_000_000))
 +            }
 +            try Task.checkCancellation()
 +            do {
@@ -440,7 +440,7 @@ index 0b8e0f2..302fa27 100644
              throw ServerError.badServerResponse(reason: "Auth endpoint returned empty response (0 bytes)", jsonPayload: "0 bytes")
 diff --git a/Tests/SideSignTests/SavedIdentityTests.swift b/Tests/SideSignTests/SavedIdentityTests.swift
 new file mode 100644
-index 0000000..0fc7d7e
+index 0000000..d03472e
 --- /dev/null
 +++ b/Tests/SideSignTests/SavedIdentityTests.swift
 @@ -0,0 +1,81 @@
@@ -461,7 +461,7 @@ index 0000000..0fc7d7e
 +    private func run(_ others: [URL], answer: (URL, Int) -> Error?) async -> (asked: [URL], server: URL?, error: Error?) {
 +        var asked: [URL] = []
 +        do {
-+            let result = try await SavedIdentity.fetch(home: home, others: others, retryDelay: .zero) { url -> Bool in
++            let result = try await SavedIdentity.fetch(home: home, others: others, retryDelay: 0) { url -> Bool in
 +                asked.append(url)
 +                if let error = answer(url, asked.count) { throw error }
 +                return true
