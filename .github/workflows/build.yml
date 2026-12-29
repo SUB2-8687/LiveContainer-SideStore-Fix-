@@ -26,6 +26,8 @@ jobs:
       - name: Get SideSign and apply the patch
         run: |
           git clone https://github.com/LiveContainer/SideStore SideStore
+          # Upstream rewrites its branches, so a clone may not have this commit.
+          git -C SideStore fetch origin "$SIDESTORE_COMMIT"
           git -C SideStore checkout "$SIDESTORE_COMMIT"
           git -C SideStore submodule update --init Dependencies/SideSign
           git -C SideStore/Dependencies/SideSign apply "$GITHUB_WORKSPACE/patches/SideSign.patch"
@@ -45,11 +47,14 @@ jobs:
       - name: Get the sources and apply the patches
         run: |
           git clone https://github.com/LiveContainer/SideStore SideStore
+          # Upstream rewrites its branches, so a clone may not have this commit.
+          git -C SideStore fetch origin "$SIDESTORE_COMMIT"
           git -C SideStore checkout "$SIDESTORE_COMMIT"
           git -C SideStore submodule update --init --recursive
           git -C SideStore apply "$GITHUB_WORKSPACE/patches/SideStore.patch"
           git -C SideStore/Dependencies/SideSign apply "$GITHUB_WORKSPACE/patches/SideSign.patch"
           git clone https://github.com/LiveContainer/LiveContainer LiveContainer
+          git -C LiveContainer fetch origin "$LIVECONTAINER_COMMIT"
           git -C LiveContainer checkout "$LIVECONTAINER_COMMIT"
           git -C LiveContainer submodule update --init --recursive
 
