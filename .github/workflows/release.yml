@@ -24,10 +24,15 @@ jobs:
         run: |
           cat release/release.env >> "$GITHUB_ENV"
           . release/release.env
+          if [ -z "$BUILD_RUN" ]; then
+            echo "::notice::BUILD_RUN is empty. Put the number of a tested build run in release/release.env to publish."
+            exit 0
+          fi
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN")
           test "$(echo "$run" | jq -r .conclusion)" = success
           git diff --exit-code "$(echo "$run" | jq -r .head_sha)" HEAD -- patches .github/workflows/build.yml
       - name: Publish
+        if: env.BUILD_RUN != ''
         run: |
           gh run download "$BUILD_RUN" -n LiveContainer+SideStore -D out
           cd out
