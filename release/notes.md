@@ -1,13 +1,17 @@
 Unofficial LiveContainer + SideStore build with automatic sign-in retries, inspired by and ported from [BariStore](https://github.com/barismd/BariStore) (MIT).
 
-**New in v1.0.2:** fixes "Anisette server returned HTTP status 404" when refreshing apps. The app now asks the anisette server you signed in with first, then looks for another that can stand in for it. If none can, it asks you to sign in again to switch to a working server.
+**New in v1.0.3**
+
+- Only the English and Korean language packs are included.
+- The sign-in retry message is translated into Korean.
+- LiveContainer is updated, with fixes for text formatting, keychain lookup and the built-in SideStore start timer.
 
 **All fixes**
 
 - **Correct password called wrong (-20970):** sign-in names the app it comes from, which Apple now requires. This was already in v1.0.0.
 - **503:** uses a device string Apple accepts.
-- **-29004:** sets up new identities with a placeholder serial number, which [Sidelight](https://github.com/second-light/sidelight) found Apple refuses far less often, and retries up to 40 times.
-- **404 when refreshing:** see above.
+- **-29004:** creates a new identity and retries, up to 40 times. New identities are set up with a placeholder serial number, which [Sidelight](https://github.com/second-light/sidelight) found makes Apple refuse far fewer of them. If Apple refuses two of those, the app goes back to setting them up without it.
+- **404 when refreshing:** asks the anisette server you signed in with first, then another that can stand in for it. If none can, the app asks you to sign in again.
 - **Servers:** skips anisette servers that are down and tries the next one.
 - **Account safety:** stops at once on a wrong password, rate limit or locked account.
 
